@@ -6,6 +6,7 @@
 - `static/index.html`：前端单页面应用的 HTML 基础布局骨架
 - `static/style.css`：前端页面的全局与组件样式
 - `static/app.js`：前端应用核心交互逻辑、UI响应与后端API请求处理
+- `.env`：本地环境变量及敏感配置（大模型API Key等）
 - `memory-bank/product-requirements-document.md`：产品需求文档（PRD）
 - `memory-bank/tech-stack.md`：技术栈选型与规范约定
 - `memory-bank/implementation-plan.md`：分步开发的任务列表与验证标准

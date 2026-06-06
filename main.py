@@ -1,8 +1,9 @@
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 import uvicorn
 from database import get_connection
-from rag_engine import process_and_store_document
+from rag_engine import process_and_store_document, query_knowledge_base
 
 app = FastAPI(title="Exam Agent API", description="AI 考试陪学系统后端接口")
 
@@ -66,6 +67,25 @@ async def upload_document(file: UploadFile = File(...)):
         raise HTTPException(status_code=500, detail=f"处理文档失败: {str(e)}")
     finally:
         conn.close()
+
+class ChatRequest(BaseModel):
+    question: str
+
+@app.post("/api/chat")
+async def chat_with_docs(request: ChatRequest):
+    """
+    大模型智能问答与考点拆解 API（RAG检索）
+    接收用户提问，关联知识库回答
+    """
+    if not request.question or not request.question.strip():
+        raise HTTPException(status_code=400, detail="提问不能为空")
+        
+    try:
+        # 核心：交由 rag_engine 检索本地资料并请求大模型
+        result = query_knowledge_base(request.question)
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"问答服务出错：{str(e)}")
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)

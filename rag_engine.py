@@ -6,6 +6,11 @@ import chromadb.utils.embedding_functions as embedding_functions
 import io
 import fitz  # PyMuPDF，提取PDF文本
 import docx  # python-docx，提取Word文本
+from openai import OpenAI
+from dotenv import load_dotenv
+
+# 加载 .env 环境变量配置
+load_dotenv()
 
 # 设置 HuggingFace 国内加速镜像源，防止下载超时
 os.environ["HF_ENDPOINT"] = "https://hf-mirror.com"
@@ -106,6 +111,71 @@ def process_and_store_document(doc_id: int, filename: str, file_bytes: bytes) ->
         )
         
     return len(documents)
+
+def query_knowledge_base(question: str) -> dict:
+    """
+    根据问题在向量维度进行相似度检索，并组合 Prompt 发送给第三方大模型以获取考点拆解与答案。
+    严格执行 PRD 中的"非目标"，禁止信息幻觉。
+    """
+    collection = get_collection()
+    
+    # 1. 检索最相关的 3 个文档片段作为上下文
+    results = collection.query(
+        query_texts=[question],
+        n_results=3
+    )
+    
+    contexts = results.get('documents', [[]])[0]
+    sources = results.get('metadatas', [[]])[0]
+    
+    if not contexts:
+        return {
+            "answer": "知识库中暂未检索到与该问题相关的部分，无法提供答案。",
+            "sources": []
+        }
+        
+    context_text = "\n\n---\n\n".join(contexts)
+    
+    # 2. 构造严格的 RAG Prompt
+    prompt = f"""
+你是一个严格、专业的考试辅助AI。请**仅**基于下面提供的【参考资料】来回答用户的提问。
+
+核心规则：
+1. 如果【参考资料】中没有包含回答该问题所需的信息，请明确回答：“本地资料库中查无该考点或相关内容，为了保证准确性，我拒绝回答”。绝对不要编造或使用你自带的通用知识，你的首要原则是不产生信息幻觉。
+2. 回答格式请按照以下结构组织（不要输出多余的口语废话）：
+   - 考点拆解：简明扼要地列出本题/本问题考察的知识点是什么。
+   - 解析内容：根据【参考资料】给出具体的解答内容或步骤逻辑。
+
+【参考资料】开始：
+{context_text}
+【参考资料】结束。
+
+用户的提问是：{question}
+"""
+
+    # 3. 增强生成：通过 OpenAI Python SDK 调用兼容的国产大模型 (例如 DeepSeek)
+    api_key = os.getenv("LLM_API_KEY", "sk-your-default-api-key") 
+    base_url = os.getenv("LLM_BASE_URL", "https://api.deepseek.com") 
+    model_name = os.getenv("LLM_MODEL", "deepseek-chat")
+    
+    try:
+        client = OpenAI(api_key=api_key, base_url=base_url)
+        response = client.chat.completions.create(
+            model=model_name,
+            messages=[
+                {"role": "system", "content": "你是一个专注的应试陪学助教老师，请严格遵循我的指令和限制回答。"},
+                {"role": "user", "content": prompt}
+            ],
+            temperature=0.1  # 调低温度最大程度削弱模型的幻觉创造力，增强精准度
+        )
+        answer = response.choices[0].message.content
+    except Exception as e:
+        answer = f"系统错误：调用大模型推理接口失败。详情: {str(e)}"
+        
+    return {
+        "answer": answer,
+        "sources": sources
+    }
 
 if __name__ == '__main__':
     collection = init_vector_db()
