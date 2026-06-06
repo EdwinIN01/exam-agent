@@ -1,0 +1,71 @@
+from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+import uvicorn
+from database import get_connection
+from rag_engine import process_and_store_document
+
+app = FastAPI(title="Exam Agent API", description="AI 考试陪学系统后端接口")
+
+# 配置 CORS，允许前端跨域调用
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+@app.post("/api/upload")
+async def upload_document(file: UploadFile = File(...)):
+    """
+    文档上传与解析入库 API
+    支持 .txt, .md, .pdf, .docx
+    """
+    # 1. 基础校验
+    allowed_extensions = ('.txt', '.md', '.pdf', '.doc', '.docx')
+    if not file.filename.lower().endswith(allowed_extensions):
+        raise HTTPException(status_code=400, detail="目前仅支持 .txt, .md, .pdf, .docx 格式文件")
+        
+    try:
+        content_bytes = await file.read()
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"文件读取失败: {str(e)}")
+        
+    # 2. 存入 SQLite 数据库元数据 (初始状态 processing)
+    conn = get_connection()
+    cursor = conn.cursor()
+    try:
+        # 获取不带点的扩展名作为类型
+        file_type = file.filename.split('.')[-1].lower()
+        cursor.execute(
+            "INSERT INTO documents (filename, file_type, status) VALUES (?, ?, ?)",
+            (file.filename, file_type, "processing")
+        )
+        doc_id = cursor.lastrowid
+        conn.commit()
+        
+        # 3. 解析文本、切片并存入 ChromaDB 向量数据库
+        # 注意: 现在传入的是 content_bytes 而不是解析好的 string
+        chunk_count = process_and_store_document(doc_id, file.filename, content_bytes)
+        
+        # 4. 更新 SQLite 数据库，将文件状态标记为 completed 
+        cursor.execute(
+            "UPDATE documents SET status = ? WHERE id = ?",
+            ("completed", doc_id)
+        )
+        conn.commit()
+        
+        return {
+            "message": "文件上传及处理成功",
+            "doc_id": doc_id,
+            "filename": file.filename,
+            "chunk_count": chunk_count
+        }
+    except Exception as e:
+        conn.rollback()
+        raise HTTPException(status_code=500, detail=f"处理文档失败: {str(e)}")
+    finally:
+        conn.close()
+
+if __name__ == "__main__":
+    uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)
