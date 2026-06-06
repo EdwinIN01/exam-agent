@@ -102,6 +102,42 @@ def save_wrong_question(question, standard_answer, user_answer, mistake_reason='
     return wrong_id
 
 
+def mark_wrong_question_reviewed(wrong_id):
+    """将指定错题的复习次数加 1，返回是否更新成功"""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "UPDATE wrong_questions SET review_count = review_count + 1 WHERE id = ?",
+        (wrong_id,)
+    )
+    conn.commit()
+    updated = cursor.rowcount > 0
+    conn.close()
+    return updated
+
+
+def delete_wrong_question(wrong_id):
+    """删除指定错题记录，返回是否删除成功"""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM wrong_questions WHERE id = ?", (wrong_id,))
+    conn.commit()
+    deleted = cursor.rowcount > 0
+    conn.close()
+    return deleted
+
+
+def delete_document(doc_id):
+    """根据文档 ID 删除 SQLite 中的文档记录"""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM documents WHERE id = ?", (doc_id,))
+    conn.commit()
+    deleted = cursor.rowcount > 0
+    conn.close()
+    return deleted
+
+
 if __name__ == '__main__':
     init_db()
     print("数据库初始化成功，所有基础表已创建！")
