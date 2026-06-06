@@ -2,7 +2,7 @@ from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import uvicorn
-from database import get_connection
+from database import get_connection, get_wrong_questions, get_knowledge_base_stats
 from rag_engine import process_and_store_document, query_knowledge_base, generate_quiz
 
 app = FastAPI(title="Exam Agent API", description="AI 考试陪学系统后端接口")
@@ -98,6 +98,36 @@ async def generate_outline_and_quiz():
         return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"测验生成服务出错：{str(e)}")
+
+@app.get("/api/report")
+async def get_report():
+    """
+    学习复盘报告 API
+    返回错题记录、薄弱点数据分析与知识库概况
+    """
+    try:
+        wrong_questions = get_wrong_questions()
+        stats = get_knowledge_base_stats()
+
+        # 薄弱点分析：按错误原因分组计数
+        weak_areas = {}
+        for wq in wrong_questions:
+            reason = wq.get("mistake_reason") or "未分类"
+            weak_areas[reason] = weak_areas.get(reason, 0) + 1
+
+        reviewed_count = sum(1 for wq in wrong_questions if wq.get("review_count", 0) > 0)
+
+        return {
+            "wrong_questions": wrong_questions,
+            "total_wrong": len(wrong_questions),
+            "reviewed_count": reviewed_count,
+            "unreviewed_count": len(wrong_questions) - reviewed_count,
+            "weak_areas": weak_areas,
+            "knowledge_base_stats": stats
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取报告失败：{str(e)}")
+
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)

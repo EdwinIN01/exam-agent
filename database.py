@@ -51,6 +51,29 @@ def init_db():
     conn.commit()
     conn.close()
 
+def get_wrong_questions():
+    """获取所有错题记录，按创建时间倒序排列"""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT id, question, standard_answer, user_answer, mistake_reason, review_count, created_at "
+        "FROM wrong_questions ORDER BY created_at DESC"
+    )
+    rows = cursor.fetchall()
+    conn.close()
+    return [dict(row) for row in rows]
+
+
+def get_knowledge_base_stats():
+    """获取知识库统计数据：已成功处理的文档数量"""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT COUNT(*) as doc_count FROM documents WHERE status = 'completed'")
+    row = cursor.fetchone()
+    conn.close()
+    return {"total_documents": row["doc_count"]}
+
+
 if __name__ == '__main__':
     init_db()
     print("数据库初始化成功，所有基础表已创建！")
