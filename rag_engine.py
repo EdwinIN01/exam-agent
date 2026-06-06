@@ -177,6 +177,63 @@ def query_knowledge_base(question: str) -> dict:
         "sources": sources
     }
 
+def generate_quiz() -> dict:
+    """
+    根据本地知识库生成背诵提纲与模拟测验题目。
+    为了防止幻觉，从向量库中抽样检索部分内容，然后让大模型基于这些内容生成。
+    """
+    collection = get_collection()
+    
+    # 获取部分存入的知识切片作为生成提纲和题目的素材
+    # 注意：这里取固定数量片段（如最多10段），在实际生产中可根据用户学习进度进行定点检索
+    results = collection.get(limit=10)
+    
+    documents = results.get('documents', [])
+    
+    if not documents:
+        return {
+            "quiz_content": "本地知识库为空，请先上传并解析考试资料。"
+        }
+        
+    context_text = "\n\n---\n\n".join(documents)
+    
+    prompt = f"""
+你是一个专业的考试辅导专家。请**仅**基于下面提供的【参考资料】为用户生成一段背诵提纲和几道模拟测验题。
+
+核心规则：
+1. 绝对不能使用【参考资料】以外的知识，避免脱离考生实际使用的教材。
+2. 输出格式要求：
+   - 【背诵提纲】：提炼出参考资料中的核心知识点。
+   - 【模拟测验】：基于提纲知识点出 3 道相关题目（可以是选择题或简答题，并附标准答案和解析）。
+3. 如果参考资料太少不足以出题，请在输出中说明。
+
+【参考资料】开始：
+{context_text}
+【参考资料】结束。
+"""
+
+    api_key = os.getenv("LLM_API_KEY", "sk-your-default-api-key") 
+    base_url = os.getenv("LLM_BASE_URL", "https://api.deepseek.com") 
+    model_name = os.getenv("LLM_MODEL", "deepseek-chat")
+    
+    try:
+        client = OpenAI(api_key=api_key, base_url=base_url)
+        response = client.chat.completions.create(
+            model=model_name,
+            messages=[
+                {"role": "system", "content": "你是一个专注的应试陪学助教老师，专注生成背诵提纲与测验题。"},
+                {"role": "user", "content": prompt}
+            ],
+            temperature=0.3  # 生成题纲与题目，可以适当给一点温度增加多样性，但总体保持较低
+        )
+        quiz_content = response.choices[0].message.content
+    except Exception as e:
+        quiz_content = f"系统错误：调用大模型生成提纲失败。详情: {str(e)}"
+        
+    return {
+        "quiz_content": quiz_content
+    }
+
 if __name__ == '__main__':
     collection = init_vector_db()
     print(f"ChromaDB 初始化成功！集合 '{collection.name}' 已就绪。")

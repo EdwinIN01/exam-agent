@@ -5,3 +5,4 @@
 - ✅ 步骤3：实现ChromaDB向量数据库初始化与连接
 - ✅ 步骤4：实现文档上传与解析入库API（在 main.py 加入 FastAPI 框架与 /api/upload 接口，在 rag_engine.py 加入文本切片与存入向量数据库逻辑）
 - ✅ 步骤5：实现大模型智能问答与考点拆解API（在 rag_engine.py 增加 RAG 检索与调用大模型生成的逻辑，在 main.py 新增 POST /api/chat 接口）
+- ✅ 步骤6：实现背诵提纲与模拟测验生成API（在 rag_engine.py 增加基于知识库切片素材生成大纲和题目的逻辑，在 main.py 新增 POST /api/quiz 接口）

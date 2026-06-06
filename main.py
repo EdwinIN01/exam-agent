@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import uvicorn
 from database import get_connection
-from rag_engine import process_and_store_document, query_knowledge_base
+from rag_engine import process_and_store_document, query_knowledge_base, generate_quiz
 
 app = FastAPI(title="Exam Agent API", description="AI 考试陪学系统后端接口")
 
@@ -86,6 +86,18 @@ async def chat_with_docs(request: ChatRequest):
         return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"问答服务出错：{str(e)}")
+
+@app.post("/api/quiz")
+async def generate_outline_and_quiz():
+    """
+    背诵提纲与模拟测验生成 API
+    根据知识库已有内容生成提纲和对应题目
+    """
+    try:
+        result = generate_quiz()
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"测验生成服务出错：{str(e)}")
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)
