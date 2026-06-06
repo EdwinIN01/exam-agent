@@ -2,7 +2,7 @@ from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import uvicorn
-from database import get_connection, get_wrong_questions, get_knowledge_base_stats
+from database import get_connection, get_documents, get_wrong_questions, get_knowledge_base_stats
 from rag_engine import process_and_store_document, query_knowledge_base, generate_quiz
 
 app = FastAPI(title="Exam Agent API", description="AI 考试陪学系统后端接口")
@@ -67,6 +67,19 @@ async def upload_document(file: UploadFile = File(...)):
         raise HTTPException(status_code=500, detail=f"处理文档失败: {str(e)}")
     finally:
         conn.close()
+
+@app.get("/api/documents")
+async def list_documents():
+    """
+    文档列表查询 API
+    返回所有已上传文档的元数据
+    """
+    try:
+        documents = get_documents()
+        return {"documents": documents}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取文档列表失败：{str(e)}")
+
 
 class ChatRequest(BaseModel):
     question: str

@@ -51,6 +51,19 @@ def init_db():
     conn.commit()
     conn.close()
 
+def get_documents():
+    """获取所有已上传的文档记录，按上传时间倒序"""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT id, filename, file_type, upload_time, status "
+        "FROM documents ORDER BY upload_time DESC"
+    )
+    rows = cursor.fetchall()
+    conn.close()
+    return [dict(row) for row in rows]
+
+
 def get_wrong_questions():
     """获取所有错题记录，按创建时间倒序排列"""
     conn = get_connection()
