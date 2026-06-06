@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Exam Agent - AI 考试陪学系统</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="app-header">
+    <h1 class="app-title">📚 Exam Agent</h1>
+    <span class="app-subtitle">AI 考试陪学系统</span>
+  </header>
+
+  <div class="app-layout">
+    <nav class="sidebar">
+      <ul class="nav-list">
+        <li class="nav-item active" data-panel="knowledge">
+          <span class="nav-icon">📁</span>
+          <span class="nav-label">知识库</span>
+        </li>
+        <li class="nav-item" data-panel="chat">
+          <span class="nav-icon">💬</span>
+          <span class="nav-label">智能问答</span>
+        </li>
+        <li class="nav-item" data-panel="quiz">
+          <span class="nav-icon">📝</span>
+          <span class="nav-label">背诵测验</span>
+        </li>
+        <li class="nav-item" data-panel="report">
+          <span class="nav-icon">📊</span>
+          <span class="nav-label">学习报告</span>
+        </li>
+      </ul>
+    </nav>
+
+    <main class="content">
+      <!-- 知识库面板 -->
+      <section id="panel-knowledge" class="panel active">
+        <h2 class="panel-title">知识库管理</h2>
+        <div class="panel-body">
+          <div class="upload-area">
+            <p class="placeholder-text">点击或拖拽文件到此处上传</p>
+            <p class="placeholder-hint">支持 .txt / .md / .pdf / .docx 格式</p>
+          </div>
+          <div class="file-list">
+            <h3 class="section-title">已上传文档</h3>
+            <p class="placeholder-text">暂无文档，请先上传考试资料</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 智能问答面板 -->
+      <section id="panel-chat" class="panel">
+        <h2 class="panel-title">智能问答与考点拆解</h2>
+        <div class="panel-body">
+          <div class="chat-area">
+            <p class="placeholder-text">基于你的知识库，向 AI 提问任何考点相关问题</p>
+          </div>
+          <div class="chat-input-area">
+            <p class="placeholder-hint">输入框将在后续步骤中启用</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 背诵测验面板 -->
+      <section id="panel-quiz" class="panel">
+        <h2 class="panel-title">背诵提纲与模拟测验</h2>
+        <div class="panel-body">
+          <div class="quiz-content">
+            <p class="placeholder-text">点击生成按钮，AI 将基于知识库为你生成背诵提纲和模拟题</p>
+          </div>
+          <div class="quiz-actions">
+            <p class="placeholder-hint">生成按钮将在后续步骤中启用</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 学习报告面板 -->
+      <section id="panel-report" class="panel">
+        <h2 class="panel-title">学习复盘报告</h2>
+        <div class="panel-body">
+          <div class="report-stats">
+            <h3 class="section-title">知识库概况</h3>
+            <p class="placeholder-text">加载中...</p>
+          </div>
+          <div class="report-wrong">
+            <h3 class="section-title">错题记录与薄弱点分析</h3>
+            <p class="placeholder-text">暂无错题记录</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

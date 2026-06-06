@@ -7,3 +7,4 @@
 - ✅ 步骤5：实现大模型智能问答与考点拆解API（在 rag_engine.py 增加 RAG 检索与调用大模型生成的逻辑，在 main.py 新增 POST /api/chat 接口）
 - ✅ 步骤6：实现背诵提纲与模拟测验生成API（在 rag_engine.py 增加基于知识库切片素材生成大纲和题目的逻辑，在 main.py 新增 POST /api/quiz 接口）
 - ✅ 步骤7：实现学习复盘报告API（在 database.py 新增 get_wrong_questions 和 get_knowledge_base_stats 两个查询函数，在 main.py 新增 GET /api/report 接口，返回错题记录、薄弱点分析与知识库概况）
+- ✅ 步骤8：实现前端基础页面整体布局（编写 static/index.html 骨架：标题栏、侧边导航、4 个功能面板容器；编写 static/style.css 样式：CSS 变量、侧边栏布局、面板切换、占位提示风格）
