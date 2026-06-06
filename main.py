@@ -2,7 +2,7 @@ from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import uvicorn
-from database import get_connection, get_documents, get_wrong_questions, get_knowledge_base_stats
+from database import get_connection, get_documents, get_wrong_questions, get_knowledge_base_stats, save_wrong_question
 from rag_engine import process_and_store_document, query_knowledge_base, generate_quiz
 
 app = FastAPI(title="Exam Agent API", description="AI 考试陪学系统后端接口")
@@ -140,6 +140,33 @@ async def get_report():
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取报告失败：{str(e)}")
+
+
+class WrongAnswerRequest(BaseModel):
+    question: str
+    standard_answer: str
+    user_answer: str
+    mistake_reason: str = ''
+
+
+@app.post("/api/wrong_answer")
+async def record_wrong_answer(request: WrongAnswerRequest):
+    """
+    错题记录入库 API
+    接收错题信息并存入 SQLite
+    """
+    if not request.question.strip() or not request.standard_answer.strip():
+        raise HTTPException(status_code=400, detail="题目和标准答案不能为空")
+    try:
+        wrong_id = save_wrong_question(
+            request.question.strip(),
+            request.standard_answer.strip(),
+            request.user_answer.strip(),
+            request.mistake_reason.strip()
+        )
+        return {"message": "错题已记录", "wrong_id": wrong_id}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"保存错题失败：{str(e)}")
 
 
 if __name__ == "__main__":

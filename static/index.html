@@ -25,7 +25,7 @@
         </li>
         <li class="nav-item" data-panel="quiz">
           <span class="nav-icon">📝</span>
-          <span class="nav-label">背诵测验</span>
+          <span class="nav-label">背诵与测验</span>
         </li>
         <li class="nav-item" data-panel="report">
           <span class="nav-icon">📊</span>
@@ -63,15 +63,29 @@
         </div>
       </section>
 
-      <!-- 背诵测验面板 -->
+      <!-- 背诵与测验面板 -->
       <section id="panel-quiz" class="panel">
-        <h2 class="panel-title">背诵提纲与模拟测验</h2>
+        <h2 class="panel-title">背诵与测验</h2>
         <div class="panel-body">
-          <div class="quiz-content">
-            <p class="placeholder-text">点击生成按钮，AI 将基于知识库为你生成背诵提纲和模拟题</p>
+          <div class="toggle-bar">
+            <button class="toggle-btn active" data-mode="outline">📖 背诵提纲</button>
+            <button class="toggle-btn" data-mode="quiz">📝 模拟测验</button>
           </div>
-          <div class="quiz-actions">
-            <p class="placeholder-hint">生成按钮将在后续步骤中启用</p>
+          <div class="mode-panel active" id="mode-outline">
+            <div class="outline-content">
+              <p class="placeholder-text">点击下方按钮，AI 将基于知识库生成背诵提纲</p>
+            </div>
+            <div class="mode-actions">
+              <p class="placeholder-hint">按钮将在加载后启用</p>
+            </div>
+          </div>
+          <div class="mode-panel" id="mode-quiz">
+            <div class="quiz-content">
+              <p class="placeholder-text">点击下方按钮，AI 将基于知识库生成模拟测验题</p>
+            </div>
+            <div class="mode-actions">
+              <p class="placeholder-hint">按钮将在加载后启用</p>
+            </div>
           </div>
         </div>
       </section>

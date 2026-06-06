@@ -87,6 +87,21 @@ def get_knowledge_base_stats():
     return {"total_documents": row["doc_count"]}
 
 
+def save_wrong_question(question, standard_answer, user_answer, mistake_reason=''):
+    """保存一条错题记录"""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "INSERT INTO wrong_questions (question, standard_answer, user_answer, mistake_reason) "
+        "VALUES (?, ?, ?, ?)",
+        (question, standard_answer, user_answer, mistake_reason)
+    )
+    conn.commit()
+    wrong_id = cursor.lastrowid
+    conn.close()
+    return wrong_id
+
+
 if __name__ == '__main__':
     init_db()
     print("数据库初始化成功，所有基础表已创建！")
