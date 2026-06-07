@@ -138,43 +138,124 @@ function detectQuestionType(qText) {
 
 /* ====== 测验生成 ====== */
 function initQuizMode() {
-  var actions = document.querySelector('#mode-quiz .mode-actions');
-  actions.innerHTML = '<button class="btn btn-primary" id="btn-gen-quiz">生成测验</button>';
+  var quizPanel = document.getElementById('mode-quiz');
+  var modeActions = quizPanel.querySelector('.mode-actions');
+
+  // 插入控制面板
+  var controlsDiv = document.createElement('div');
+  controlsDiv.className = 'quiz-controls';
+  controlsDiv.id = 'quiz-controls';
+  controlsDiv.innerHTML =
+    '<div class="control-group">' +
+    '<label class="control-label">出题数量：<strong id="count-display">3</strong> 题</label>' +
+    '<input type="range" id="quiz-count" min="1" max="10" value="3" class="control-slider">' +
+    '</div>' +
+    '<div class="control-group">' +
+    '<label class="control-label">题型选择：</label>' +
+    '<div class="radio-group">' +
+    '<label class="radio-item"><input type="radio" name="quiz-type" value="all_mc"> 全选择题</label>' +
+    '<label class="radio-item"><input type="radio" name="quiz-type" value="all_open"> 全简答题</label>' +
+    '<label class="radio-item"><input type="radio" name="quiz-type" value="mixed" checked> 混合</label>' +
+    '</div>' +
+    '</div>' +
+    '<div class="control-group">' +
+    '<label class="control-label">出题范围：</label>' +
+    '<div class="doc-scope-list" id="doc-scope-list">' +
+    '<p class="placeholder-text">加载文档列表中...</p>' +
+    '</div>' +
+    '</div>';
+  quizPanel.insertBefore(controlsDiv, modeActions);
+
+  // 滑块数值实时显示
+  document.getElementById('quiz-count').addEventListener('input', function () {
+    document.getElementById('count-display').textContent = this.value;
+  });
+
+  // 生成测验按钮
+  modeActions.innerHTML = '<button class="btn btn-primary" id="btn-gen-quiz">生成测验</button>';
   document.getElementById('btn-gen-quiz').addEventListener('click', generateAndShowQuiz);
+
+  // 加载文档列表供出题范围选择
+  loadDocScopeList();
+}
+
+function loadDocScopeList() {
+  fetch(API_BASE + '/api/documents')
+    .then(function (res) { return res.json(); })
+    .then(function (data) {
+      var docs = (data.documents || []).filter(function (d) { return d.status === 'completed'; });
+      renderDocScopeList(docs);
+    })
+    .catch(function () {
+      document.getElementById('doc-scope-list').innerHTML =
+        '<p class="placeholder-text">文档列表加载失败</p>';
+    });
+}
+
+function renderDocScopeList(docs) {
+  var list = document.getElementById('doc-scope-list');
+  if (docs.length === 0) {
+    list.innerHTML = '<p class="placeholder-text">暂无已处理的文档，将使用全部知识库</p>';
+    return;
+  }
+  var html = '<label class="checkbox-item"><input type="checkbox" class="doc-scope-all" checked> 全部文档</label>';
+  for (var i = 0; i < docs.length; i++) {
+    html += '<label class="checkbox-item"><input type="checkbox" class="doc-scope-item" value="' +
+      docs[i].id + '" checked> ' + escapeHtml(docs[i].filename) + '</label>';
+  }
+  list.innerHTML = html;
+
+  // 全选框联动
+  var allCb = list.querySelector('.doc-scope-all');
+  var itemCbs = list.querySelectorAll('.doc-scope-item');
+  allCb.addEventListener('change', function () {
+    itemCbs.forEach(function (cb) { cb.checked = allCb.checked; });
+  });
+  itemCbs.forEach(function (cb) {
+    cb.addEventListener('change', function () {
+      var allChecked = true;
+      itemCbs.forEach(function (c) { if (!c.checked) allChecked = false; });
+      allCb.checked = allChecked;
+    });
+  });
 }
 
 function generateAndShowQuiz() {
   var content = document.querySelector('#mode-quiz .quiz-content');
-  content.innerHTML = '<p class="placeholder-text">AI 正在出题...</p>';
-  var prompt =
-    '你是一位考试出题老师。请基于你的知识库出3道模拟测验题。\n\n' +
-    '严格按以下格式输出（仅输出题目和答案，不要加任何额外说明）：\n\n' +
-    '【题目1】\n' +
-    '题型：选择题 或 简答题\n' +
-    '（题目内容。如为选择题，必须包含四个选项：）\n' +
-    'A. 选项内容\n' +
-    'B. 选项内容\n' +
-    'C. 选项内容\n' +
-    'D. 选项内容\n\n' +
-    '【答案1】\n' +
-    '正确答案：（正确选项或答案要点）\n' +
-    '解析：（简要解析）\n\n' +
-    '【题目2】\n' +
-    '...\n\n' +
-    '【答案2】\n' +
-    '...\n\n' +
-    '现在请出题：';
-  fetch(API_BASE + '/api/chat', {
+  content.innerHTML =
+    '<div class="quiz-loading">' +
+    '<p class="quiz-loading-text">🤖 AI 正在出题<span class="loading-dots"></span></p>' +
+    '<p class="quiz-loading-hint">大模型生成可能需要 10-30 秒，请耐心等待</p>' +
+    '</div>';
+
+  // 收集控制面板参数
+  var count = parseInt(document.getElementById('quiz-count').value) || 3;
+  var typeEl = document.querySelector('input[name="quiz-type"]:checked');
+  var type = typeEl ? typeEl.value : 'mixed';
+
+  var allCb = document.querySelector('.doc-scope-all');
+  var docIds = null;
+  if (allCb && !allCb.checked) {
+    docIds = [];
+    var checkedDocs = document.querySelectorAll('.doc-scope-item:checked');
+    checkedDocs.forEach(function (cb) { docIds.push(parseInt(cb.value)); });
+  }
+
+  fetch(API_BASE + '/api/quiz', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question: prompt })
+    body: JSON.stringify({
+      question_count: count,
+      question_type: type,
+      doc_ids: docIds
+    })
   })
     .then(function (res) {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return res.json();
     })
     .then(function (data) {
-      var rawText = data.answer || '';
+      var rawText = data.quiz_content || '';
       if (!rawText.trim()) {
         content.innerHTML = '<p class="placeholder-text">出题失败，请确认知识库中有资料后再试</p>';
         return;

@@ -32,10 +32,10 @@ def get_collection(collection_name="exam_knowledge_bge"):
     """获取或创建一个集合（Collection）用于存储测试资料和相关向量"""
     client = get_chroma_client()
     embedding_fn = get_embedding_function()
-    
+
     # 获取集合，若不存在则自动创建，并指定自定义的 embedding 函数
     collection = client.get_or_create_collection(
-        name=collection_name, 
+        name=collection_name,
         embedding_function=embedding_fn
     )
     return collection
@@ -48,10 +48,10 @@ def init_vector_db():
 def extract_text_from_bytes(filename: str, file_bytes: bytes) -> str:
     """根据文件类型，从字节流中解析纯文本"""
     ext = filename.lower().split('.')[-1]
-    
+
     if ext in ['txt', 'md']:
         return file_bytes.decode('utf-8', errors='ignore')
-    
+
     elif ext == 'pdf':
         # 使用 PyMuPDF 解析 PDF
         doc = fitz.open(stream=file_bytes, filetype="pdf")
@@ -59,13 +59,13 @@ def extract_text_from_bytes(filename: str, file_bytes: bytes) -> str:
         for page in doc:
             text += page.get_text() + "\n"
         return text
-        
+
     elif ext in ['doc', 'docx']:
         # 使用 python-docx 解析 Word
         doc = docx.Document(io.BytesIO(file_bytes))
         paragraphs = [p.text for p in doc.paragraphs if p.text.strip()]
         return "\n\n".join(paragraphs)
-        
+
     else:
         raise ValueError(f"不支持的文件扩展名: {ext}")
 
@@ -79,37 +79,37 @@ def process_and_store_document(doc_id: int, filename: str, file_bytes: bytes) ->
     """
     # 1. 提取全部文本
     content = extract_text_from_bytes(filename, file_bytes)
-    
+
     collection = get_collection()
-    
+
     # 基础分块策略：按双换行切分（段落），之后过滤掉空字符串
     raw_chunks = [c.strip() for c in content.split('\n\n') if c.strip()]
-    
+
     # 如果文本没有双换行结构，按固定长度强行切分（例如每 500 字符切分一次）
     if not raw_chunks:
         chunk_size = 500
         raw_chunks = [content[i:i+chunk_size] for i in range(0, len(content), chunk_size)]
-        
+
     documents = []
     metadatas = []
     ids = []
-    
+
     # 包装符合 ChromaDB 格式的数据
     for i, chunk in enumerate(raw_chunks):
         documents.append(chunk)
         # 将结构化元数据附加到向量片段中，便于以后的定点检索
         metadatas.append({"doc_id": doc_id, "filename": filename, "chunk_index": i})
         ids.append(str(uuid.uuid4()))
-        
+
     if documents:
         # 添加数据到向量库
-        # 注: 当前默认使用 Chroma 内部自带的嵌入模型 (all-MiniLM-L6-v2) 
+        # 注: 当前默认使用 Chroma 内部自带的嵌入模型 (all-MiniLM-L6-v2)
         collection.add(
             documents=documents,
             metadatas=metadatas,
             ids=ids
         )
-        
+
     return len(documents)
 
 def query_knowledge_base(question: str) -> dict:
@@ -118,30 +118,30 @@ def query_knowledge_base(question: str) -> dict:
     严格执行 PRD 中的"非目标"，禁止信息幻觉。
     """
     collection = get_collection()
-    
+
     # 1. 检索最相关的 3 个文档片段作为上下文
     results = collection.query(
         query_texts=[question],
         n_results=3
     )
-    
+
     contexts = results.get('documents', [[]])[0]
     sources = results.get('metadatas', [[]])[0]
-    
+
     if not contexts:
         return {
             "answer": "知识库中暂未检索到与该问题相关的部分，无法提供答案。",
             "sources": []
         }
-        
+
     context_text = "\n\n---\n\n".join(contexts)
-    
+
     # 2. 构造严格的 RAG Prompt
     prompt = f"""
 你是一个严格、专业的考试辅助AI。请**仅**基于下面提供的【参考资料】来回答用户的提问。
 
 核心规则：
-1. 如果【参考资料】中没有包含回答该问题所需的信息，请明确回答：“本地资料库中查无该考点或相关内容，为了保证准确性，我拒绝回答”。绝对不要编造或使用你自带的通用知识，你的首要原则是不产生信息幻觉。
+1. 如果【参考资料】中没有包含回答该问题所需的信息，请明确回答："本地资料库中查无该考点或相关内容，为了保证准确性，我拒绝回答"。绝对不要编造或使用你自带的通用知识，你的首要原则是不产生信息幻觉。
 2. 回答格式请按照以下结构组织（不要输出多余的口语废话）：
    - 考点拆解：简明扼要地列出本题/本问题考察的知识点是什么。
    - 解析内容：根据【参考资料】给出具体的解答内容或步骤逻辑。
@@ -154,10 +154,10 @@ def query_knowledge_base(question: str) -> dict:
 """
 
     # 3. 增强生成：通过 OpenAI Python SDK 调用兼容的国产大模型 (例如 DeepSeek)
-    api_key = os.getenv("LLM_API_KEY", "sk-your-default-api-key") 
-    base_url = os.getenv("LLM_BASE_URL", "https://api.deepseek.com") 
+    api_key = os.getenv("LLM_API_KEY", "sk-your-default-api-key")
+    base_url = os.getenv("LLM_BASE_URL", "https://api.deepseek.com")
     model_name = os.getenv("LLM_MODEL", "deepseek-chat")
-    
+
     try:
         client = OpenAI(api_key=api_key, base_url=base_url)
         response = client.chat.completions.create(
@@ -171,51 +171,76 @@ def query_knowledge_base(question: str) -> dict:
         answer = response.choices[0].message.content
     except Exception as e:
         answer = f"系统错误：调用大模型推理接口失败。详情: {str(e)}"
-        
+
     return {
         "answer": answer,
         "sources": sources
     }
 
-def generate_quiz() -> dict:
+def generate_quiz(question_count=None, question_type="mixed", doc_ids=None) -> dict:
     """
     根据本地知识库生成背诵提纲与模拟测验题目。
-    为了防止幻觉，从向量库中抽样检索部分内容，然后让大模型基于这些内容生成。
+    当 question_count 为 None 时：生成提纲+题目（向后兼容提纲模式）
+    当 question_count 有值时：仅按参数生成自定义测验（数量/题型/文档范围）
     """
     collection = get_collection()
-    
-    # 获取部分存入的知识切片作为生成提纲和题目的素材
-    # 注意：这里取固定数量片段（如最多10段），在实际生产中可根据用户学习进度进行定点检索
-    results = collection.get(limit=10)
-    
+    is_quiz_only = question_count is not None
+    if not is_quiz_only:
+        question_count = 3
+    # 文档范围过滤：指定 doc_ids 时只从对应文档检索切片
+    where_filter = {"doc_id": {"$in": doc_ids}} if doc_ids else None
+    limit = max(question_count * 3, 10)  # 根据题目数量动态调整检索切片数
+    results = collection.get(limit=limit, where=where_filter) if where_filter else collection.get(limit=limit)
     documents = results.get('documents', [])
-    
     if not documents:
-        return {
-            "quiz_content": "本地知识库为空，请先上传并解析考试资料。"
-        }
-        
+        return {"quiz_content": "本地知识库为空或指定范围内无可检索内容，请先上传并解析考试资料。"}
     context_text = "\n\n---\n\n".join(documents)
-    
-    prompt = f"""
+    # 根据题型参数构建题型指令
+    if question_type == "all_mc":
+        type_instruction = f"全部 {question_count} 道题都必须是选择题（每题必须包含 A/B/C/D 四个选项）。"
+    elif question_type == "all_open":
+        type_instruction = f"全部 {question_count} 道题都必须是简答题（不可出选择题）。"
+    else:
+        type_instruction = f"共 {question_count} 道题，题型混合（选择题和简答题均可，选择题必须包含 A/B/C/D 四个选项）。"
+    if is_quiz_only:
+        # 仅测验模式：只生成题目，不生成提纲
+        prompt = f"""
+你是一个专业的考试辅导专家。请**仅**基于下面提供的【参考资料】为用户生成模拟测验题。
+核心规则：
+1. 绝对不能使用【参考资料】以外的知识。
+2. {type_instruction}
+3. 输出格式（仅输出题目和答案，严格按以下格式，不要加任何额外说明）：
+【题目1】
+题型：选择题 或 简答题
+（题目内容。如为选择题必须包含 A/B/C/D 四个选项）
+【答案1】
+正确答案：（正确选项或答案要点）
+解析：（简要解析）
+（逐题重复...共 {question_count} 道）
+4. 如果参考资料太少不足以出题，请在输出中说明。
+【参考资料】开始：
+{context_text}
+【参考资料】结束。
+"""
+    else:
+        # 提纲模式：生成提纲+题目（向后兼容原有行为）
+        prompt = f"""
 你是一个专业的考试辅导专家。请**仅**基于下面提供的【参考资料】为用户生成一段背诵提纲和几道模拟测验题。
-
 核心规则：
 1. 绝对不能使用【参考资料】以外的知识，避免脱离考生实际使用的教材。
 2. 输出格式要求：
    - 【背诵提纲】：提炼出参考资料中的核心知识点。
    - 【模拟测验】：基于提纲知识点出 3 道相关题目（可以是选择题或简答题，并附标准答案和解析）。
 3. 如果参考资料太少不足以出题，请在输出中说明。
-
 【参考资料】开始：
 {context_text}
 【参考资料】结束。
 """
 
-    api_key = os.getenv("LLM_API_KEY", "sk-your-default-api-key") 
-    base_url = os.getenv("LLM_BASE_URL", "https://api.deepseek.com") 
+    api_key = os.getenv("LLM_API_KEY", "sk-your-default-api-key")
+    base_url = os.getenv("LLM_BASE_URL", "https://api.deepseek.com")
     model_name = os.getenv("LLM_MODEL", "deepseek-chat")
-    
+
     try:
         client = OpenAI(api_key=api_key, base_url=base_url)
         response = client.chat.completions.create(
@@ -229,10 +254,27 @@ def generate_quiz() -> dict:
         quiz_content = response.choices[0].message.content
     except Exception as e:
         quiz_content = f"系统错误：调用大模型生成提纲失败。详情: {str(e)}"
-        
+
     return {
         "quiz_content": quiz_content
     }
+
+def delete_document_chunks(doc_id: int) -> int:
+    """
+    从 ChromaDB 向量数据库中删除指定文档的所有切片
+    :param doc_id: SQLite 文档 ID
+    :return: 删除的切片数量（估算）
+    """
+    collection = get_collection()
+    try:
+        before_count = collection.count()
+        collection.delete(where={"doc_id": doc_id})
+        after_count = collection.count()
+        return before_count - after_count
+    except Exception as e:
+        print(f"ChromaDB 删除文档 {doc_id} 时出错：{str(e)}")
+        return 0
+
 
 if __name__ == '__main__':
     collection = init_vector_db()

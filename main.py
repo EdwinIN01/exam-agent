@@ -1,13 +1,21 @@
-from fastapi import FastAPI, UploadFile, File, HTTPException, BackgroundTasks
+from fastapi import FastAPI, UploadFile, File, HTTPException, BackgroundTasks, Body
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
+from typing import Optional
 from pydantic import BaseModel
 import uvicorn
+import os
 from database import get_connection, get_documents, get_wrong_questions, get_knowledge_base_stats, save_wrong_question, mark_wrong_question_reviewed, delete_wrong_question, delete_document
 from rag_engine import process_and_store_document, query_knowledge_base, generate_quiz, delete_document_chunks
 
+STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
+
 app = FastAPI(title="Exam Agent API", description="AI 考试陪学系统后端接口")
+
+@app.get("/")
+async def serve_index():
+    """根路径直接返回前端页面"""
+    return FileResponse(os.path.join(STATIC_DIR, "index.html"))
 
 # 配置 CORS，允许前端跨域调用
 app.add_middleware(
@@ -42,7 +50,6 @@ async def upload_document(file: UploadFile = File(...), background_tasks: Backgr
     支持 .txt, .md, .pdf, .docx
     文件立即返回，解析与嵌入在后台执行
     """
-    # 1. 基础校验
     allowed_extensions = ('.txt', '.md', '.pdf', '.doc', '.docx')
     if not file.filename.lower().endswith(allowed_extensions):
         raise HTTPException(status_code=400, detail="目前仅支持 .txt, .md, .pdf, .docx 格式文件")
@@ -52,7 +59,6 @@ async def upload_document(file: UploadFile = File(...), background_tasks: Backgr
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"文件读取失败: {str(e)}")
 
-    # 2. 先将元数据存入 SQLite
     conn = get_connection()
     cursor = conn.cursor()
     try:
@@ -64,7 +70,6 @@ async def upload_document(file: UploadFile = File(...), background_tasks: Backgr
         doc_id = cursor.lastrowid
         conn.commit()
 
-        # 3. 后台执行文本解析和向量嵌入
         background_tasks.add_task(_process_document_task, doc_id, file.filename, content_bytes)
 
         return {
@@ -81,10 +86,7 @@ async def upload_document(file: UploadFile = File(...), background_tasks: Backgr
 
 @app.get("/api/documents")
 async def list_documents():
-    """
-    文档列表查询 API
-    返回所有已上传文档的元数据
-    """
+    """文档列表查询 API"""
     try:
         documents = get_documents()
         return {"documents": documents}
@@ -94,10 +96,7 @@ async def list_documents():
 
 @app.delete("/api/document/{doc_id}")
 async def remove_document(doc_id: int):
-    """
-    删除文档 API
-    同时删除 SQLite 记录和 ChromaDB 向量数据
-    """
+    """删除文档 API"""
     try:
         if not delete_document(doc_id):
             raise HTTPException(status_code=404, detail="文档不存在")
@@ -112,45 +111,50 @@ async def remove_document(doc_id: int):
 class ChatRequest(BaseModel):
     question: str
 
+class QuizRequest(BaseModel):
+    question_count: int = 3
+    question_type: str = "mixed"
+    doc_ids: Optional[list[int]] = None
+
 @app.post("/api/chat")
 async def chat_with_docs(request: ChatRequest):
-    """
-    大模型智能问答与考点拆解 API（RAG检索）
-    接收用户提问，关联知识库回答
-    """
+    """大模型智能问答与考点拆解 API（RAG检索）"""
     if not request.question or not request.question.strip():
         raise HTTPException(status_code=400, detail="提问不能为空")
-        
+
     try:
-        # 核心：交由 rag_engine 检索本地资料并请求大模型
         result = query_knowledge_base(request.question)
         return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"问答服务出错：{str(e)}")
 
 @app.post("/api/quiz")
-async def generate_outline_and_quiz():
+async def generate_outline_and_quiz(payload: Optional[QuizRequest] = Body(None)):
     """
     背诵提纲与模拟测验生成 API
-    根据知识库已有内容生成提纲和对应题目
+    无请求体：生成背诵提纲（向后兼容）
+    带请求体：按参数生成自定义测验（数量、题型、文档范围）
     """
     try:
-        result = generate_quiz()
+        if payload is None:
+            result = generate_quiz()
+        else:
+            result = generate_quiz(
+                question_count=payload.question_count,
+                question_type=payload.question_type,
+                doc_ids=payload.doc_ids
+            )
         return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"测验生成服务出错：{str(e)}")
 
 @app.get("/api/report")
 async def get_report():
-    """
-    学习复盘报告 API
-    返回错题记录、薄弱点数据分析与知识库概况
-    """
+    """学习复盘报告 API"""
     try:
         wrong_questions = get_wrong_questions()
         stats = get_knowledge_base_stats()
 
-        # 薄弱点分析：按错误原因分组计数
         weak_areas = {}
         for wq in wrong_questions:
             reason = wq.get("mistake_reason") or "未分类"
@@ -179,10 +183,7 @@ class WrongAnswerRequest(BaseModel):
 
 @app.post("/api/wrong_answer")
 async def record_wrong_answer(request: WrongAnswerRequest):
-    """
-    错题记录入库 API
-    接收错题信息并存入 SQLite
-    """
+    """错题记录入库 API"""
     if not request.question.strip() or not request.standard_answer.strip():
         raise HTTPException(status_code=400, detail="题目和标准答案不能为空")
     try:
@@ -199,10 +200,7 @@ async def record_wrong_answer(request: WrongAnswerRequest):
 
 @app.post("/api/review/{wrong_id}")
 async def mark_reviewed(wrong_id: int):
-    """
-    标记错题已复习 API
-    将指定错题的 review_count 递增 1
-    """
+    """标记错题已复习 API"""
     try:
         if not mark_wrong_question_reviewed(wrong_id):
             raise HTTPException(status_code=404, detail="错题记录不存在")
@@ -215,10 +213,7 @@ async def mark_reviewed(wrong_id: int):
 
 @app.delete("/api/wrong_answer/{wrong_id}")
 async def remove_wrong_answer(wrong_id: int):
-    """
-    删除错题记录 API
-    从 SQLite 中删除指定错题
-    """
+    """删除错题记录 API"""
     try:
         if not delete_wrong_question(wrong_id):
             raise HTTPException(status_code=404, detail="错题记录不存在")
@@ -229,14 +224,11 @@ async def remove_wrong_answer(wrong_id: int):
         raise HTTPException(status_code=500, detail=f"删除错题失败：{str(e)}")
 
 
-@app.get("/")
-async def serve_index():
-    """根路径直接返回前端页面"""
-    return FileResponse("static/index.html")
+@app.get("/static/{file_path:path}")
+async def serve_static(file_path: str):
+    """托管静态文件（CSS、JS 等）"""
+    return FileResponse(os.path.join(STATIC_DIR, file_path))
 
-
-# 挂载静态文件目录（必须放在所有 API 路由之后）
-app.mount("/static", StaticFiles(directory="static"), name="static")
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)
