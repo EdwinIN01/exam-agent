@@ -1,4 +1,5 @@
 import os
+import time
 import chromadb
 import uuid
 import chromadb.utils.embedding_functions as embedding_functions
@@ -18,27 +19,38 @@ os.environ["HF_ENDPOINT"] = "https://hf-mirror.com"
 # 定义 ChromaDB 本地持久化存储数据目录
 CHROMA_DATA_PATH = os.path.join(os.path.dirname(__file__), 'chroma_data')
 
+# 全局缓存：嵌入模型（1.3GB）只加载一次，避免每次查询重新加载（34s）
+_client = None
+_embedding_fn = None
+_collection = None
+
 def get_chroma_client():
-    """获取 ChromaDB 持久化客户端连接"""
-    client = chromadb.PersistentClient(path=CHROMA_DATA_PATH)
-    return client
+    """获取 ChromaDB 持久化客户端连接（单例）"""
+    global _client
+    if _client is None:
+        _client = chromadb.PersistentClient(path=CHROMA_DATA_PATH)
+    return _client
 
 def get_embedding_function():
-    """获取本地的中文专属 Embedding 模型"""
-    # 采用 BAAI/bge-base-zh-v1.5 提取中文效果更好，如果本已有缓存会自动加载
-    return embedding_functions.SentenceTransformerEmbeddingFunction(model_name="BAAI/bge-base-zh-v1.5")
+    """获取本地的中文专属 Embedding 模型（单例，只加载一次）"""
+    global _embedding_fn
+    if _embedding_fn is None:
+        print("[初始化] 正在加载嵌入模型 BAAI/bge-base-zh-v1.5（首次启动约需 30s）...")
+        _embedding_fn = embedding_functions.SentenceTransformerEmbeddingFunction(model_name="BAAI/bge-base-zh-v1.5")
+        print("[初始化] 嵌入模型加载完成")
+    return _embedding_fn
 
 def get_collection(collection_name="exam_knowledge_bge"):
-    """获取或创建一个集合（Collection）用于存储测试资料和相关向量"""
-    client = get_chroma_client()
-    embedding_fn = get_embedding_function()
-
-    # 获取集合，若不存在则自动创建，并指定自定义的 embedding 函数
-    collection = client.get_or_create_collection(
-        name=collection_name,
-        embedding_function=embedding_fn
-    )
-    return collection
+    """获取或创建一个集合（单例）"""
+    global _collection
+    if _collection is None:
+        client = get_chroma_client()
+        embedding_fn = get_embedding_function()
+        _collection = client.get_or_create_collection(
+            name=collection_name,
+            embedding_function=embedding_fn
+        )
+    return _collection
 
 def init_vector_db():
     """初始化并验证向量数据库"""
@@ -112,11 +124,13 @@ def process_and_store_document(doc_id: int, filename: str, file_bytes: bytes) ->
 
     return len(documents)
 
-def query_knowledge_base(question: str) -> dict:
+def query_knowledge_base(question: str, history: list = None) -> dict:
     """
     根据问题在向量维度进行相似度检索，并组合 Prompt 发送给第三方大模型以获取考点拆解与答案。
+    支持传入对话历史以实现多轮对话上下文记忆。
     严格执行 PRD 中的"非目标"，禁止信息幻觉。
     """
+    t_start = time.time()
     collection = get_collection()
 
     # 1. 检索最相关的 3 个文档片段作为上下文
@@ -124,27 +138,26 @@ def query_knowledge_base(question: str) -> dict:
         query_texts=[question],
         n_results=3
     )
+    t_retrieve = time.time()
 
     contexts = results.get('documents', [[]])[0]
     sources = results.get('metadatas', [[]])[0]
 
-    if not contexts:
-        return {
-            "answer": "知识库中暂未检索到与该问题相关的部分，无法提供答案。",
-            "sources": []
-        }
-
-    context_text = "\n\n---\n\n".join(contexts)
+    if contexts:
+        context_text = "\n\n---\n\n".join(contexts)
+    else:
+        context_text = "（知识库中暂无相关资料）"
 
     # 2. 构造严格的 RAG Prompt
     prompt = f"""
-你是一个严格、专业的考试辅助AI。请**仅**基于下面提供的【参考资料】来回答用户的提问。
+你是一个严格、专业的考试辅助AI，专门服务于考试备考的。请**仅**基于下面提供的【参考资料】来回答用户的提问。
 
 核心规则：
-1. 如果【参考资料】中没有包含回答该问题所需的信息，请明确回答："本地资料库中查无该考点或相关内容，为了保证准确性，我拒绝回答"。绝对不要编造或使用你自带的通用知识，你的首要原则是不产生信息幻觉。
-2. 回答格式请按照以下结构组织（不要输出多余的口语废话）：
-   - 考点拆解：简明扼要地列出本题/本问题考察的知识点是什么。
-   - 解析内容：根据【参考资料】给出具体的解答内容或步骤逻辑。
+1. 如果用户问的是"你会什么""你是谁""你能做什么""介绍一下自己"之类的自我介绍问题，请用 2-3 句话简单介绍：你可以基于用户上传的考试资料进行考点拆解、题目解析、模拟出题和错题分析。
+2. 对于学习相关的提问，如果【参考资料】中没有包含回答所需的信息，请明确回答："本地资料库中查无该考点或相关内容，为了保证准确性，我拒绝回答"。绝对不要编造或使用你自带的通用知识。
+3. 回答格式：
+   考点：（一句话概括考察的知识点）
+   要点：（用 1. 2. 3. 列出核心内容，每条不超过一行）
 
 【参考资料】开始：
 {context_text}
@@ -160,17 +173,26 @@ def query_knowledge_base(question: str) -> dict:
 
     try:
         client = OpenAI(api_key=api_key, base_url=base_url)
+        messages = [
+            {"role": "system", "content": "你是一个专注的应试陪学助教老师，请严格遵循我的指令和限制回答。"},
+        ]
+        if history:
+            for msg in history:
+                messages.append({"role": msg.get("role", "user"), "content": msg.get("content", "")})
+        messages.append({"role": "user", "content": prompt})
         response = client.chat.completions.create(
             model=model_name,
-            messages=[
-                {"role": "system", "content": "你是一个专注的应试陪学助教老师，请严格遵循我的指令和限制回答。"},
-                {"role": "user", "content": prompt}
-            ],
-            temperature=0.1  # 调低温度最大程度削弱模型的幻觉创造力，增强精准度
+            messages=messages,
+            temperature=0.1,
+            max_tokens=400
         )
         answer = response.choices[0].message.content
     except Exception as e:
         answer = f"系统错误：调用大模型推理接口失败。详情: {str(e)}"
+
+    t_total = time.time() - t_start
+    t_llm = time.time() - t_retrieve
+    print(f"[计时] 向量检索: {t_retrieve - t_start:.1f}s | LLM调用: {t_llm:.1f}s | 合计: {t_total:.1f}s")
 
     return {
         "answer": answer,

@@ -107,9 +107,9 @@ async def remove_document(doc_id: int):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"删除文档失败：{str(e)}")
 
-
 class ChatRequest(BaseModel):
     question: str
+    history: Optional[list] = None
 
 class QuizRequest(BaseModel):
     question_count: int = 3
@@ -128,7 +128,7 @@ async def chat_with_docs(request: ChatRequest):
         raise HTTPException(status_code=400, detail="提问不能为空")
 
     try:
-        result = query_knowledge_base(request.question)
+        result = query_knowledge_base(request.question, request.history)
         return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"问答服务出错：{str(e)}")

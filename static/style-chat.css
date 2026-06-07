@@ -82,3 +82,15 @@
   color: var(--color-text);
   border-bottom-left-radius: 4px;
 }
+
+/* === AI 思考中加载动画 === */
+.chat-bubble.chat-loading-bubble {
+  animation: breathe 1.5s ease-in-out infinite;
+  color: var(--color-text-light);
+  font-style: italic;
+}
+
+@keyframes breathe {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 1; }
+}
