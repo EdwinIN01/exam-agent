@@ -208,3 +208,50 @@
   color: var(--color-text-light);
   margin-top: 2px;
 }
+
+/* === 今日待复习区域 === */
+.due-review-section {
+  margin-bottom: 20px;
+  padding: 16px;
+  background: #fef9e7;
+  border: 1px solid #fdebd0;
+  border-radius: var(--radius);
+}
+
+.due-review-section .section-title {
+  margin-top: 0;
+  color: #e67e22;
+}
+
+.due-review-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.due-review-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background: #ffffff;
+  border-radius: 6px;
+  border: 1px solid var(--color-border);
+}
+
+.due-review-question {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.due-review-meta {
+  font-size: 12px;
+  color: var(--color-text-light);
+  white-space: nowrap;
+  flex-shrink: 0;
+}

@@ -10,6 +10,7 @@ function loadReportPanel() {
     .then(function (data) {
       renderReportStats(statsDiv, data);
       renderReportWrong(wrongDiv, data);
+      updateReviewBadge(data.due_count || 0);
     })
     .catch(function () {
       statsDiv.innerHTML =
@@ -24,7 +25,29 @@ function renderReportStats(container, data) {
   var totalWrong = data.total_wrong;
   var reviewed = data.reviewed_count;
   var unreviewed = data.unreviewed_count;
-  var html =
+  var dueQuestions = data.due_questions || [];
+  var html = '';
+
+  if (dueQuestions.length > 0) {
+    html += '<div class="due-review-section">';
+    html += '<h3 class="section-title">🔔 今日待复习（' + dueQuestions.length + '题）</h3>';
+    html += '<div class="due-review-list">';
+    dueQuestions.forEach(function (dq) {
+      var rc = dq.review_count || 0;
+      var intervals = ['', '→3天', '→7天', '→30天', '→60天'];
+      var nextInterval = rc < intervals.length ? intervals[rc] : intervals[intervals.length - 1];
+      html +=
+        '<div class="due-review-item" data-id="' + dq.id + '">' +
+        '<span class="due-review-question">' + escapeHtml(dq.question) + '</span>' +
+        '<span class="due-review-meta">已复习 ' + rc + ' 次' +
+        (nextInterval ? '，下次间隔' + nextInterval : '') + '</span>' +
+        '<button class="btn btn-sm btn-outline btn-review">标记已复习</button>' +
+        '</div>';
+    });
+    html += '</div></div>';
+  }
+
+  html +=
     '<h3 class="section-title">知识库概况</h3>' +
     '<div class="stats-grid">' +
     '<div class="stat-card"><span class="stat-number">' + totalDocs + '</span><span class="stat-label">已上传文档</span></div>' +
@@ -60,6 +83,14 @@ function renderReportStats(container, data) {
     html += '</div>';
   }
   container.innerHTML = html;
+
+  var dueReviewBtns = container.querySelectorAll('.due-review-item .btn-review');
+  dueReviewBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var wrongId = this.closest('.due-review-item').getAttribute('data-id');
+      markWrongReviewed(wrongId, this);
+    });
+  });
 }
 
 function renderReportWrong(container, data) {

@@ -59,6 +59,12 @@ def init_db():
         )
     ''')
 
+    # 迁移：为旧版错题表补充 last_reviewed_at 字段
+    try:
+        cursor.execute("ALTER TABLE wrong_questions ADD COLUMN last_reviewed_at DATETIME")
+    except sqlite3.OperationalError:
+        pass
+
     conn.commit()
     conn.close()
 
@@ -126,6 +132,27 @@ def get_quiz_sessions(limit=20):
     return [dict(row) for row in rows]
 
 
+def get_due_review_questions():
+    """获取今日到期待复习的错题（基于艾宾浩斯遗忘曲线间隔）
+    间隔规则：0次→1天  1次→3天  2次→7天  3次→30天  ≥4次→60天
+    """
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT id, question, standard_answer, user_answer, mistake_reason, review_count, created_at, last_reviewed_at "
+        "FROM wrong_questions WHERE "
+        "(review_count = 0) OR "
+        "(review_count = 1 AND julianday('now') - julianday(COALESCE(last_reviewed_at, created_at)) >= 3) OR "
+        "(review_count = 2 AND julianday('now') - julianday(COALESCE(last_reviewed_at, created_at)) >= 7) OR "
+        "(review_count = 3 AND julianday('now') - julianday(COALESCE(last_reviewed_at, created_at)) >= 30) OR "
+        "(review_count >= 4 AND julianday('now') - julianday(COALESCE(last_reviewed_at, created_at)) >= 60) "
+        "ORDER BY created_at DESC"
+    )
+    rows = cursor.fetchall()
+    conn.close()
+    return [dict(row) for row in rows]
+
+
 def save_wrong_question(question, standard_answer, user_answer, mistake_reason=''):
     """保存一条错题记录"""
     conn = get_connection()
@@ -142,11 +169,11 @@ def save_wrong_question(question, standard_answer, user_answer, mistake_reason='
 
 
 def mark_wrong_question_reviewed(wrong_id):
-    """将指定错题的复习次数加 1，返回是否更新成功"""
+    """将指定错题的复习次数加 1，同步更新最近复习时间，返回是否更新成功"""
     conn = get_connection()
     cursor = conn.cursor()
     cursor.execute(
-        "UPDATE wrong_questions SET review_count = review_count + 1 WHERE id = ?",
+        "UPDATE wrong_questions SET review_count = review_count + 1, last_reviewed_at = CURRENT_TIMESTAMP WHERE id = ?",
         (wrong_id,)
     )
     conn.commit()

@@ -5,7 +5,7 @@ from typing import Optional
 from pydantic import BaseModel
 import uvicorn
 import os
-from database import get_connection, get_documents, get_wrong_questions, get_knowledge_base_stats, save_wrong_question, mark_wrong_question_reviewed, delete_wrong_question, delete_document, save_quiz_session, get_quiz_sessions
+from database import get_connection, get_documents, get_wrong_questions, get_knowledge_base_stats, save_wrong_question, mark_wrong_question_reviewed, delete_wrong_question, delete_document, save_quiz_session, get_quiz_sessions, get_due_review_questions
 from rag_engine import process_and_store_document, query_knowledge_base, generate_quiz, delete_document_chunks, grade_answer
 
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
@@ -180,14 +180,13 @@ async def get_report():
         wrong_questions = get_wrong_questions()
         stats = get_knowledge_base_stats()
         sessions = get_quiz_sessions()
-
+        due = get_due_review_questions()
         weak_areas = {}
         for wq in wrong_questions:
             reason = wq.get("mistake_reason") or "未分类"
             weak_areas[reason] = weak_areas.get(reason, 0) + 1
 
         reviewed_count = sum(1 for wq in wrong_questions if wq.get("review_count", 0) > 0)
-
         return {
             "wrong_questions": wrong_questions,
             "total_wrong": len(wrong_questions),
@@ -195,7 +194,9 @@ async def get_report():
             "unreviewed_count": len(wrong_questions) - reviewed_count,
             "weak_areas": weak_areas,
             "knowledge_base_stats": stats,
-            "quiz_sessions": sessions
+            "quiz_sessions": sessions,
+            "due_count": len(due),
+            "due_questions": due
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取报告失败：{str(e)}")

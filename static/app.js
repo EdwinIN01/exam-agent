@@ -38,4 +38,33 @@ document.addEventListener('DOMContentLoaded', function () {
   initKnowledgePanel();
   initChatPanel();
   initQuizPanel();
+  updateReviewBadge();
 });
+
+/* ====== 待复习角标 ====== */
+function updateReviewBadge(optCount) {
+  function setBadge(count) {
+    var badge = document.querySelector('.nav-badge');
+    if (count > 0) {
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.className = 'nav-badge';
+        var reportNav = document.querySelector('.nav-item[data-panel="report"]');
+        if (reportNav) reportNav.appendChild(badge);
+      }
+      badge.textContent = count > 99 ? '99+' : count;
+      badge.style.display = '';
+    } else if (badge) {
+      badge.style.display = 'none';
+    }
+  }
+
+  if (optCount !== undefined) {
+    setBadge(optCount);
+  } else {
+    fetch(API_BASE + '/api/report')
+      .then(function (res) { return res.json(); })
+      .then(function (data) { setBadge(data.due_count || 0); })
+      .catch(function () {});
+  }
+}
