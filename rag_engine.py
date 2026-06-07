@@ -177,6 +177,45 @@ def query_knowledge_base(question: str) -> dict:
         "sources": sources
     }
 
+def grade_answer(question: str, standard_answer: str, user_answer: str) -> str:
+    """
+    批改学生作答，直接调用大模型而无需向量检索。
+    输入题目、标准答案、学生作答，返回批改结果。
+    """
+    prompt = f"""你是一位严格的考试批改老师。请批改以下学生的作答。
+
+【题目】
+{question}
+
+【标准答案】
+{standard_answer}
+
+【学生作答】
+{user_answer}
+
+请严格判断对错，并按以下格式回复：
+判断：正确 或 错误
+正确答案：（给出标准答案）
+解析：（简要说明理由，指出学生答案的对错之处）"""
+
+    api_key = os.getenv("LLM_API_KEY", "sk-your-default-api-key")
+    base_url = os.getenv("LLM_BASE_URL", "https://api.deepseek.com")
+    model_name = os.getenv("LLM_MODEL", "deepseek-chat")
+
+    try:
+        client = OpenAI(api_key=api_key, base_url=base_url)
+        response = client.chat.completions.create(
+            model=model_name,
+            messages=[
+                {"role": "system", "content": "你是一个专注的应试陪学助教老师，请严格批改学生作答。"},
+                {"role": "user", "content": prompt}
+            ],
+            temperature=0.1
+        )
+        return response.choices[0].message.content
+    except Exception as e:
+        return f"批改失败：{str(e)}"
+
 def generate_quiz(question_count=None, question_type="mixed", doc_ids=None) -> dict:
     """
     根据本地知识库生成背诵提纲与模拟测验题目。

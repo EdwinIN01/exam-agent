@@ -120,23 +120,18 @@ function gradeMultipleChoice(idx, qNum, userAnswer, step) {
 
 function gradeOpenEnded(idx, qNum, userAnswer, step) {
   var question = quizData.questions[idx];
-  var gradingPrompt =
-    '你是一位严格的考试批改老师。请批改以下学生的作答。\n\n' +
-    '【题目】\n' + question.stem + '\n\n' +
-    '【标准答案】\n' + question.standardAnswer + '\n\n' +
-    '【学生作答】\n' + userAnswer + '\n\n' +
-    '请严格判断对错，并按以下格式回复：\n' +
-    '判断：正确 或 错误\n' +
-    '正确答案：（给出标准答案）\n' +
-    '解析：（简要说明理由，指出学生答案的对错之处）';
-  fetch(API_BASE + '/api/chat', {
+  fetch(API_BASE + '/api/grade', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question: gradingPrompt })
+    body: JSON.stringify({
+      question: question.stem,
+      standard_answer: question.standardAnswer,
+      user_answer: userAnswer
+    })
   })
     .then(function (res) { return res.json(); })
     .then(function (data) {
-      var aiResult = data.answer || '批改失败，请重试';
+      var aiResult = data.result || '批改失败，请重试';
       var isCorrect = aiResult.indexOf('判断：正确') > -1;
       var isWrong = aiResult.indexOf('判断：错误') > -1;
       step.innerHTML =
@@ -175,8 +170,14 @@ function markResult(isWrong, userAnswer) {
     userAnswer: userAnswer,
     isWrong: isWrong
   };
-  if (isWrong) {
-    saveWrongToDb(question.stem, question.standardAnswer, userAnswer);
+  if (quizData.isRedo) {
+    if (!isWrong) {
+      deleteWrongFromDb(question.wrongId);
+    }
+  } else {
+    if (isWrong) {
+      saveWrongToDb(question.fullText, question.standardAnswer, userAnswer);
+    }
   }
   quizData.currentIndex++;
 }
@@ -199,6 +200,12 @@ function saveWrongToDb(question, correctAnswer, userAnswer) {
       user_answer: userAnswer,
       mistake_reason: ''
     })
+  }).catch(function () {});
+}
+
+function deleteWrongFromDb(wrongId) {
+  fetch(API_BASE + '/api/wrong_answer/' + wrongId, {
+    method: 'DELETE'
   }).catch(function () {});
 }
 
@@ -226,6 +233,13 @@ function showQuizSummary() {
     '<button class="btn btn-outline" id="btn-new-quiz">生成新测验</button>' +
     '</div>' +
     '</div>';
-  document.getElementById('btn-retry').addEventListener('click', startQuiz);
-  document.getElementById('btn-new-quiz').addEventListener('click', generateAndShowQuiz);
+  if (quizData.isRedo) {
+    document.getElementById('btn-retry').addEventListener('click', startRedoQuiz);
+  } else {
+    document.getElementById('btn-retry').addEventListener('click', startQuiz);
+  }
+  document.getElementById('btn-new-quiz').addEventListener('click', function () {
+    quizData.isRedo = false;
+    generateAndShowQuiz();
+  });
 }

@@ -11,7 +11,13 @@
 /* === 模式面板 === */
 .mode-panel { display: none; }
 .mode-panel.active { display: block; }
-.mode-actions { text-align: center; margin-top: 16px; }
+.mode-actions { text-align: center; margin-top: 16px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.btn-redo {
+  padding: 9px 24px; border: 1px solid var(--color-warning, #e67e22);
+  border-radius: 6px; cursor: pointer; font-size: 14px;
+  background: #fef9e7; color: #e67e22; transition: all 0.2s;
+}
+.btn-redo:hover { background: #fdebd0; border-color: #d35400; color: #d35400; }
 
 /* === 测验区域 === */
 .quiz-content {

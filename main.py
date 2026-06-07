@@ -6,7 +6,7 @@ from pydantic import BaseModel
 import uvicorn
 import os
 from database import get_connection, get_documents, get_wrong_questions, get_knowledge_base_stats, save_wrong_question, mark_wrong_question_reviewed, delete_wrong_question, delete_document
-from rag_engine import process_and_store_document, query_knowledge_base, generate_quiz, delete_document_chunks
+from rag_engine import process_and_store_document, query_knowledge_base, generate_quiz, delete_document_chunks, grade_answer
 
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
 
@@ -148,6 +148,16 @@ async def generate_outline_and_quiz(payload: Optional[QuizRequest] = Body(None))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"测验生成服务出错：{str(e)}")
 
+@app.get("/api/redo_quiz")
+async def get_redo_quiz():
+    """错题重做 API：从错题库获取所有错题，直接拼装为测验数据"""
+    try:
+        wrong_questions = get_wrong_questions()
+        return {"questions": wrong_questions, "total": len(wrong_questions)}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取错题失败：{str(e)}")
+
+
 @app.get("/api/report")
 async def get_report():
     """学习复盘报告 API"""
@@ -179,6 +189,24 @@ class WrongAnswerRequest(BaseModel):
     standard_answer: str
     user_answer: str
     mistake_reason: str = ''
+
+
+@app.post("/api/grade")
+async def grade_student_answer(request: WrongAnswerRequest):
+    """批改 API：直接调大模型批改，跳过向量检索"""
+    if not request.question.strip() or not request.standard_answer.strip():
+        raise HTTPException(status_code=400, detail="题目和标准答案不能为空")
+    if not request.user_answer.strip():
+        raise HTTPException(status_code=400, detail="学生作答不能为空")
+    try:
+        result = grade_answer(
+            request.question.strip(),
+            request.standard_answer.strip(),
+            request.user_answer.strip()
+        )
+        return {"result": result}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"批改服务出错：{str(e)}")
 
 
 @app.post("/api/wrong_answer")

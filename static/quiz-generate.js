@@ -171,9 +171,12 @@ function initQuizMode() {
     document.getElementById('count-display').textContent = this.value;
   });
 
-  // 生成测验按钮
-  modeActions.innerHTML = '<button class="btn btn-primary" id="btn-gen-quiz">生成测验</button>';
+  // 生成测验按钮 + 错题重做按钮
+  modeActions.innerHTML =
+    '<button class="btn btn-primary" id="btn-gen-quiz">生成测验</button>' +
+    '<button class="btn btn-redo" id="btn-redo-quiz">📝 错题重做</button>';
   document.getElementById('btn-gen-quiz').addEventListener('click', generateAndShowQuiz);
+  document.getElementById('btn-redo-quiz').addEventListener('click', startRedoQuiz);
 
   // 加载文档列表供出题范围选择
   loadDocScopeList();
@@ -221,6 +224,7 @@ function renderDocScopeList(docs) {
 }
 
 function generateAndShowQuiz() {
+  quizData.isRedo = false;
   var content = document.querySelector('#mode-quiz .quiz-content');
   content.innerHTML =
     '<div class="quiz-loading">' +
@@ -283,4 +287,42 @@ function buildQuizUI() {
     '<button class="btn btn-primary" id="btn-start-quiz">开始逐题作答</button>' +
     '</div>';
   document.getElementById('btn-start-quiz').addEventListener('click', startQuiz);
+}
+
+function startRedoQuiz() {
+  var content = document.querySelector('#mode-quiz .quiz-content');
+  content.innerHTML = '<p class="placeholder-text">正在加载错题...</p>';
+
+  fetch(API_BASE + '/api/redo_quiz')
+    .then(function (res) { return res.json(); })
+    .then(function (data) {
+      if (!data.questions || data.questions.length === 0) {
+        content.innerHTML = '<p class="placeholder-text">暂无错题记录，去做一些测验吧！</p>';
+        return;
+      }
+
+      var questions = [];
+      for (var i = 0; i < data.questions.length; i++) {
+        var wq = data.questions[i];
+        var typeInfo = detectQuestionType(wq.question);
+        questions.push({
+          id: i + 1,
+          stem: typeInfo.stem,
+          fullText: wq.question,
+          type: typeInfo.type,
+          options: typeInfo.options,
+          standardAnswer: wq.standard_answer,
+          wrongId: wq.id
+        });
+      }
+
+      quizData.questions = questions;
+      quizData.results = [];
+      quizData.currentIndex = 0;
+      quizData.isRedo = true;
+      buildQuizUI();
+    })
+    .catch(function () {
+      content.innerHTML = '<p class="placeholder-text">加载错题失败，请检查后端服务。</p>';
+    });
 }
