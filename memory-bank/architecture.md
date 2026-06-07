@@ -4,8 +4,17 @@
 - `rag_engine.py`：检索增强生成（RAG）核心逻辑封装，负责与大模型和向量数据库通信
 - `database.py`：关系型数据库连接与业务存储交互管理
 - `static/index.html`：前端单页面应用的 HTML 基础布局骨架
-- `static/style.css`：前端页面的全局与组件样式
-- `static/app.js`：前端应用核心交互逻辑、UI响应与后端API请求处理
+- `static/style.css`：前端基础样式：CSS 变量、布局、导航、面板、排版、通用按钮、通用表单
+- `static/style-knowledge.css`：知识库面板样式：上传区域、文档表格、状态标签
+- `static/style-chat.css`：智能问答面板样式：对话区域、输入框、聊天气泡
+- `static/style-quiz.css`：测验面板样式：切换按钮、逐题UI、批改结果、选项交互、测验总结
+- `static/style-report.css`：报告面板样式：统计卡片网格、薄弱点标签、错题列表
+- `static/app.js`：前端主入口：全局配置、面板导航切换、escapeHtml 工具函数、DOM 初始化
+- `static/knowledge.js`：知识库面板交互：文件选择上传、文档列表加载与渲染、文档删除
+- `static/chat.js`：智能问答面板交互：消息发送、对话气泡渲染、LLM 输出段落解析工具
+- `static/quiz-generate.js`：测验生成：背诵提纲生成、题目与答案解析、测验 UI 构建、模式切换
+- `static/quiz-interact.js`：测验逐题交互：选择题/简答题批改、错题入库、测验结果总结
+- `static/report.js`：报告面板交互：统计数据加载、薄弱点标签、错题列表渲染、复习/删除操作
 - `.env`：本地环境变量及敏感配置（大模型API Key等）
 - `.gitignore`：Git 忽略规则，排除密钥、本地数据库、缓存等敏感文件
 - `memory-bank/product-requirements-document.md`：产品需求文档（PRD）

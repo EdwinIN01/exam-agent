@@ -1,0 +1,275 @@
+/* === 背诵与测验：切换按钮 === */
+.toggle-bar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.toggle-btn {
+  flex: 1;
+  padding: 9px 0;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: #f8f9fb;
+  font-size: 14px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.toggle-btn.active {
+  background: var(--color-primary);
+  color: #ffffff;
+  border-color: var(--color-primary);
+}
+
+.toggle-btn:hover:not(.active) {
+  background: #eaf4fd;
+  border-color: var(--color-primary);
+}
+
+/* === 模式面板 === */
+.mode-panel {
+  display: none;
+}
+
+.mode-panel.active {
+  display: block;
+}
+
+.mode-actions {
+  text-align: center;
+  margin-top: 16px;
+}
+
+/* === 测验区域 === */
+.quiz-content {
+  min-height: 200px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 20px;
+  margin-bottom: 16px;
+  background: #ffffff;
+}
+
+.quiz-text {
+  font-size: 14px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+  margin: 0;
+  padding: 12px 14px;
+  background: #f8f9fb;
+  border-radius: 6px;
+  max-height: 300px;
+  overflow-y: auto;
+  margin-top: 8px;
+}
+
+/* === 逐题作答 === */
+.quiz-step {
+  border-top: 2px solid var(--color-border);
+  padding-top: 16px;
+}
+
+.quiz-start-hint {
+  text-align: center;
+  font-size: 14px;
+  color: var(--color-text-light);
+  margin-bottom: 14px;
+}
+
+.step-progress {
+  text-align: center;
+  font-size: 14px;
+  color: var(--color-text-light);
+  margin-bottom: 14px;
+}
+
+.step-card {
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: 16px;
+  background: #fafbfc;
+}
+
+.step-card.step-check {
+  background: #ffffff;
+}
+
+.step-label {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.step-answer {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.step-question {
+  font-size: 15px;
+  line-height: 1.7;
+  padding: 12px 14px;
+  background: #fef9e7;
+  border-left: 3px solid #f1c40f;
+  border-radius: 4px;
+  margin-bottom: 4px;
+  white-space: pre-wrap;
+}
+
+.step-correct-answer {
+  font-size: 14px;
+  line-height: 1.7;
+  padding: 12px 14px;
+  background: #f8f9fb;
+  border-left: 3px solid #3498db;
+  border-radius: 4px;
+  white-space: pre-wrap;
+}
+
+.step-ai-loading {
+  text-align: center;
+  font-size: 14px;
+  color: var(--color-primary);
+  padding: 20px 0;
+  animation: pulse 1.5s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+.grading-result {
+  margin-top: 8px;
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-weight: 600;
+  font-size: 14px;
+  text-align: center;
+}
+
+.grade-correct {
+  background: #eafaf1;
+  color: #27ae60;
+}
+
+.grade-wrong {
+  background: #fdedec;
+  color: #e74c3c;
+}
+
+.step-user-answer {
+  padding: 10px 14px;
+  background: #e8edf2;
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.step-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+  justify-content: center;
+}
+
+/* === 选择题选项交互 === */
+.option-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.option-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.option-item:hover {
+  border-color: var(--color-primary);
+  background: #eaf4fd;
+}
+
+.option-item.selected {
+  border-color: var(--color-primary);
+  background: #eaf4fd;
+  font-weight: 600;
+}
+
+.option-radio {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+  color: var(--color-text-light);
+}
+
+.option-item.selected .option-radio {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: #ffffff;
+}
+
+.option-text {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* === 测验总结 === */
+.quiz-summary {
+  text-align: center;
+}
+
+.summary-score {
+  font-size: 18px;
+  margin: 16px 0;
+}
+
+.summary-cards {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin: 14px 0;
+}
+
+.summary-card {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.summary-right {
+  background: #eafaf1;
+  color: #27ae60;
+}
+
+.summary-wrong {
+  background: #fdedec;
+  color: #e74c3c;
+}
+
+.summary-icon {
+  font-size: 18px;
+}

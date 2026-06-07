@@ -1,5 +1,7 @@
 from fastapi import FastAPI, UploadFile, File, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 import uvicorn
 from database import get_connection, get_documents, get_wrong_questions, get_knowledge_base_stats, save_wrong_question, mark_wrong_question_reviewed, delete_wrong_question, delete_document
@@ -226,6 +228,15 @@ async def remove_wrong_answer(wrong_id: int):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"删除错题失败：{str(e)}")
 
+
+@app.get("/")
+async def serve_index():
+    """根路径直接返回前端页面"""
+    return FileResponse("static/index.html")
+
+
+# 挂载静态文件目录（必须放在所有 API 路由之后）
+app.mount("/static", StaticFiles(directory="static"), name="static")
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)
