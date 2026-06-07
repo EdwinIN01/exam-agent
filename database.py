@@ -48,6 +48,17 @@ def init_db():
         )
     ''')
 
+    # 创建测验记录表 (用于正确率趋势分析)
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS quiz_sessions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            total_questions INTEGER NOT NULL,
+            correct_count INTEGER NOT NULL,
+            quiz_type TEXT NOT NULL DEFAULT 'mixed',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    ''')
+
     conn.commit()
     conn.close()
 
@@ -85,6 +96,34 @@ def get_knowledge_base_stats():
     row = cursor.fetchone()
     conn.close()
     return {"total_documents": row["doc_count"]}
+
+
+def save_quiz_session(total_questions, correct_count, quiz_type='mixed'):
+    """保存一次测验记录"""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "INSERT INTO quiz_sessions (total_questions, correct_count, quiz_type) VALUES (?, ?, ?)",
+        (total_questions, correct_count, quiz_type)
+    )
+    conn.commit()
+    session_id = cursor.lastrowid
+    conn.close()
+    return session_id
+
+
+def get_quiz_sessions(limit=20):
+    """获取最近的测验记录，按时间倒序"""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT id, total_questions, correct_count, quiz_type, created_at "
+        "FROM quiz_sessions ORDER BY created_at DESC LIMIT ?",
+        (limit,)
+    )
+    rows = cursor.fetchall()
+    conn.close()
+    return [dict(row) for row in rows]
 
 
 def save_wrong_question(question, standard_answer, user_answer, mistake_reason=''):

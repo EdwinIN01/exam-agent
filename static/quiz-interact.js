@@ -242,4 +242,27 @@ function showQuizSummary() {
     quizData.isRedo = false;
     generateAndShowQuiz();
   });
+  saveQuizSession(right);
+}
+
+function saveQuizSession(correctCount) {
+  var quizType;
+  if (quizData.isRedo) {
+    quizType = 'redo';
+  } else {
+    var allMc = quizData.questions.every(function(q) { return q.type === 'mc'; });
+    var allOpen = quizData.questions.every(function(q) { return q.type === 'open'; });
+    if (allMc) quizType = 'all_mc';
+    else if (allOpen) quizType = 'all_open';
+    else quizType = 'mixed';
+  }
+  fetch(API_BASE + '/api/quiz_session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      total_questions: quizData.questions.length,
+      correct_count: correctCount,
+      quiz_type: quizType
+    })
+  }).catch(function () {});
 }

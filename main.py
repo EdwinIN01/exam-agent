@@ -1,11 +1,11 @@
 from fastapi import FastAPI, UploadFile, File, HTTPException, BackgroundTasks, Body
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from typing import Optional
 from pydantic import BaseModel
 import uvicorn
 import os
-from database import get_connection, get_documents, get_wrong_questions, get_knowledge_base_stats, save_wrong_question, mark_wrong_question_reviewed, delete_wrong_question, delete_document
+from database import get_connection, get_documents, get_wrong_questions, get_knowledge_base_stats, save_wrong_question, mark_wrong_question_reviewed, delete_wrong_question, delete_document, save_quiz_session, get_quiz_sessions
 from rag_engine import process_and_store_document, query_knowledge_base, generate_quiz, delete_document_chunks, grade_answer
 
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
@@ -116,6 +116,11 @@ class QuizRequest(BaseModel):
     question_type: str = "mixed"
     doc_ids: Optional[list[int]] = None
 
+class QuizSessionRequest(BaseModel):
+    total_questions: int
+    correct_count: int
+    quiz_type: str = 'mixed'
+
 @app.post("/api/chat")
 async def chat_with_docs(request: ChatRequest):
     """大模型智能问答与考点拆解 API（RAG检索）"""
@@ -158,12 +163,23 @@ async def get_redo_quiz():
         raise HTTPException(status_code=500, detail=f"获取错题失败：{str(e)}")
 
 
+@app.post("/api/quiz_session")
+async def save_quiz_session_result(request: QuizSessionRequest):
+    """保存测验记录 API"""
+    try:
+        sid = save_quiz_session(request.total_questions, request.correct_count, request.quiz_type)
+        return {"message": "已保存", "session_id": sid}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"保存测验记录失败：{str(e)}")
+
+
 @app.get("/api/report")
 async def get_report():
     """学习复盘报告 API"""
     try:
         wrong_questions = get_wrong_questions()
         stats = get_knowledge_base_stats()
+        sessions = get_quiz_sessions()
 
         weak_areas = {}
         for wq in wrong_questions:
@@ -178,10 +194,31 @@ async def get_report():
             "reviewed_count": reviewed_count,
             "unreviewed_count": len(wrong_questions) - reviewed_count,
             "weak_areas": weak_areas,
-            "knowledge_base_stats": stats
+            "knowledge_base_stats": stats,
+            "quiz_sessions": sessions
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取报告失败：{str(e)}")
+
+
+@app.get("/api/export/wrong_questions")
+async def export_wrong_questions():
+    """导出错题本为 Markdown 文件下载"""
+    try:
+        questions = get_wrong_questions()
+        md = "# 📝 错题本\n\n"
+        for i, q in enumerate(questions, 1):
+            md += f"## {i}. {q['question']}\n\n"
+            md += f"- **你的作答**：{q['user_answer'] or '（未作答）'}\n"
+            md += f"- **标准答案**：{q['standard_answer']}\n"
+            md += f"- **错误原因**：{q['mistake_reason'] or '未分类'}\n"
+            md += f"- **复习次数**：{q['review_count']}  |  记录时间：{q['created_at']}\n\n---\n\n"
+        if not questions:
+            md += "暂无错题记录，继续加油！\n"
+        return Response(content=md, media_type="text/markdown; charset=utf-8",
+                        headers={"Content-Disposition": "attachment; filename=wrong_questions.md"})
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"导出失败：{str(e)}")
 
 
 class WrongAnswerRequest(BaseModel):

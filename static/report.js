@@ -24,7 +24,7 @@ function renderReportStats(container, data) {
   var totalWrong = data.total_wrong;
   var reviewed = data.reviewed_count;
   var unreviewed = data.unreviewed_count;
-  container.innerHTML =
+  var html =
     '<h3 class="section-title">知识库概况</h3>' +
     '<div class="stats-grid">' +
     '<div class="stat-card"><span class="stat-number">' + totalDocs + '</span><span class="stat-label">已上传文档</span></div>' +
@@ -32,6 +32,34 @@ function renderReportStats(container, data) {
     '<div class="stat-card stat-reviewed"><span class="stat-number">' + reviewed + '</span><span class="stat-label">已复习</span></div>' +
     '<div class="stat-card stat-unreviewed"><span class="stat-number">' + unreviewed + '</span><span class="stat-label">待复习</span></div>' +
     '</div>';
+
+  var sessions = data.quiz_sessions || [];
+  if (sessions.length > 0) {
+    sessions.reverse();
+    var maxAcc = 0;
+    sessions.forEach(function(s) {
+      var acc = s.correct_count / Math.max(s.total_questions, 1);
+      if (acc > maxAcc) maxAcc = acc;
+    });
+    html += '<h3 class="section-title">正确率趋势</h3>';
+    html += '<div class="trend-chart">';
+    sessions.forEach(function(s) {
+      var acc = s.correct_count / Math.max(s.total_questions, 1);
+      var pct = Math.round(acc * 100);
+      var heightPct = Math.max(8, Math.round((acc / Math.max(maxAcc, 0.01)) * 100));
+      var cls = pct >= 80 ? 'bar-high' : (pct >= 60 ? 'bar-mid' : 'bar-low');
+      var date = s.created_at ? s.created_at.slice(5) : '';
+      html +=
+        '<div class="trend-column">' +
+        '<span class="trend-value">' + pct + '%</span>' +
+        '<span class="trend-bar ' + cls + '" style="height:' + heightPct + '%"></span>' +
+        '<span class="trend-date">' + escapeHtml(date) + '</span>' +
+        '<span class="trend-score">' + s.correct_count + '/' + s.total_questions + '</span>' +
+        '</div>';
+    });
+    html += '</div>';
+  }
+  container.innerHTML = html;
 }
 
 function renderReportWrong(container, data) {
@@ -50,7 +78,11 @@ function renderReportWrong(container, data) {
     html += '<p class="placeholder-text">暂无薄弱点数据，多做测验后会逐步分析</p>';
   }
 
-  html += '<h3 class="section-title">错题记录</h3>';
+  html +=
+    '<div class="report-wrong-header">' +
+    '<h3 class="section-title">错题记录</h3>' +
+    '<button class="btn btn-sm btn-outline" id="btn-export-wrong">📥 导出错题本</button>' +
+    '</div>';
   if (wrongQuestions.length === 0) {
     html += '<p class="placeholder-text">暂无错题记录，继续加油！</p>';
   } else {
@@ -96,6 +128,11 @@ function renderReportWrong(container, data) {
       deleteWrongQuestion(wrongId);
     });
   });
+
+  var exportBtn = container.querySelector('#btn-export-wrong');
+  if (exportBtn) {
+    exportBtn.addEventListener('click', exportWrongQuestions);
+  }
 }
 
 function markWrongReviewed(wrongId, btn) {
@@ -129,4 +166,13 @@ function deleteWrongQuestion(wrongId) {
     .catch(function () {
       alert('删除失败，请重试');
     });
+}
+
+function exportWrongQuestions() {
+  var link = document.createElement('a');
+  link.href = API_BASE + '/api/export/wrong_questions';
+  link.download = 'wrong_questions.md';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
 }
